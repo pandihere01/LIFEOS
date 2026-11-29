@@ -21,9 +21,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalContext
+import com.example.lifeos.service.ai.AiApiService
 import com.example.lifeos.service.voice.SpeechRecognitionManager
 import com.example.lifeos.service.voice.TextToSpeechManager
 import com.example.lifeos.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class ChatMessage(
     val message: String,
@@ -40,6 +44,7 @@ fun AssistantScreen(
     var isTtsReady by remember { mutableStateOf(false) }
     var inputText by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
 
     val messages = remember {
         mutableStateListOf(
@@ -51,6 +56,7 @@ fun AssistantScreen(
     }
 
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     // Text-to-Speech
     val textToSpeechManager = remember(context) {
@@ -59,23 +65,36 @@ fun AssistantScreen(
         }
     }
 
-    // Temporary response until AI engine is connected
+    // Send message to the real LIFEOS AI backend
     fun submitMessage(message: String) {
         val userMessage = message.trim()
 
-        if (userMessage.isBlank()) return
+        if (userMessage.isBlank() || isLoading) return
 
         messages.add(ChatMessage(userMessage, true))
         inputText = ""
         errorMessage = ""
+        isLoading = true
 
-        val assistantResponse =
-            "I received your message: $userMessage. Intelligent AI responses will be available after we connect the LIFEOS AI engine."
+        coroutineScope.launch {
+            try {
+                val assistantResponse = withContext(Dispatchers.IO) {
+                    AiApiService.sendMessage(userMessage)
+                }
 
-        messages.add(ChatMessage(assistantResponse, false))
+                messages.add(
+                    ChatMessage(assistantResponse, false)
+                )
 
-        if (isTtsReady) {
-            textToSpeechManager.speak(assistantResponse)
+                if (isTtsReady) {
+                    textToSpeechManager.speak(assistantResponse)
+                }
+
+            } catch (error: Exception) {
+                errorMessage = "Unable to connect to LIFEOS AI. ${error.message ?: "Please try again."}"
+            } finally {
+                isLoading = false
+            }
         }
     }
 
@@ -108,10 +127,13 @@ fun AssistantScreen(
             }
         }
 
-    // Scroll to the latest message
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+    // Scroll to latest message
+    LaunchedEffect(messages.size, isLoading) {
+        val lastIndex = messages.lastIndex +
+                if (isLoading) 1 else 0
+
+        if (lastIndex >= 0) {
+            listState.animateScrollToItem(lastIndex)
         }
     }
 
@@ -192,7 +214,11 @@ fun AssistantScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    if (isListening) "Listening... Speak now" else "Chat with LIFEOS",
+                    when {
+                        isListening -> "Listening... Speak now"
+                        isLoading -> "LIFEOS is thinking..."
+                        else -> "Chat with LIFEOS"
+                    },
                     color = LifeOSMuted,
                     fontSize = 13.sp
                 )
@@ -249,6 +275,31 @@ fun AssistantScreen(
                         }
                     }
                 }
+
+                // AI loading indicator
+                if (isLoading) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Start,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = LifeOSPurple,
+                                strokeWidth = 2.dp
+                            )
+
+                            Spacer(modifier = Modifier.width(10.dp))
+
+                            Text(
+                                "LIFEOS is thinking...",
+                                color = LifeOSMuted,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
             }
 
             // Error message
@@ -292,6 +343,7 @@ fun AssistantScreen(
                             }
                         }
                     },
+                    enabled = !isLoading,
                     modifier = Modifier.size(48.dp),
                     shape = CircleShape,
                     contentPadding = PaddingValues(0.dp),
@@ -334,7 +386,7 @@ fun AssistantScreen(
                     onClick = {
                         submitMessage(inputText)
                     },
-                    enabled = inputText.isNotBlank(),
+                    enabled = inputText.isNotBlank() && !isLoading,
                     modifier = Modifier.size(48.dp),
                     shape = CircleShape,
                     contentPadding = PaddingValues(0.dp),
