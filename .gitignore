@@ -14,3 +14,10 @@
 .cxx
 local.properties
 .idea/
+
+# Python backend
+backend/.venv/
+backend/__pycache__/
+backend/**/*.pyc
+backend/.env
+backend/.pytest_cache/
