@@ -258,7 +258,8 @@ class MainActivity : ComponentActivity() {
                         AssistantScreen(
                             onBack = {
                                 currentScreen = "dashboard"
-                            }
+                            },
+                            habitViewModel = habitViewModel
                         )
                     }
                 }

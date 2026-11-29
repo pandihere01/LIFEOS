@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 class HabitViewModel(
     private val repository: HabitRepository
 ) : ViewModel() {
@@ -79,6 +82,47 @@ class HabitViewModel(
 
         viewModelScope.launch {
             repository.addHabit(habit)
+        }
+    }
+
+    suspend fun addHabitFromAssistant(habit: HabitEntity): Boolean {
+        if (habit.name.isBlank()) return false
+
+        if (habit.frequency !in listOf(
+                "DAILY",
+                "SELECTED_DAYS",
+                "WEEKLY_TARGET"
+            )
+        ) return false
+
+        if (habit.frequency == "SELECTED_DAYS") {
+            val selectedDays = habit.selectedDays
+                .split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
+                .filter { it in 1..7 }
+
+            if (selectedDays.isEmpty()) return false
+        }
+
+        if (habit.frequency == "WEEKLY_TARGET" &&
+            habit.targetPerWeek !in 1..7
+        ) return false
+
+        if (habit.targetValue != null && habit.targetValue <= 0) {
+            return false
+        }
+
+        if (habit.targetValue != null && habit.unit.isBlank()) {
+            return false
+        }
+
+        return try {
+            withContext(Dispatchers.IO) {
+                repository.addHabit(habit)
+            }
+            true
+        } catch (error: Exception) {
+            false
         }
     }
 

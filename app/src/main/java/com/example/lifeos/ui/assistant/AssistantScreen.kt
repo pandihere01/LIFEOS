@@ -24,10 +24,15 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.lifeos.service.ai.AiApiService
 import com.example.lifeos.service.voice.SpeechRecognitionManager
 import com.example.lifeos.service.voice.TextToSpeechManager
+import com.example.lifeos.ui.habits.HabitViewModel
 import com.example.lifeos.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+import com.example.lifeos.data.local.entity.HabitEntity
+import java.time.LocalDate
+import java.time.ZoneId
 
 private data class ChatMessage(
     val message: String,
@@ -36,7 +41,8 @@ private data class ChatMessage(
 
 @Composable
 fun AssistantScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    habitViewModel: HabitViewModel
 ) {
     val context = LocalContext.current
 
@@ -78,8 +84,98 @@ fun AssistantScreen(
 
         coroutineScope.launch {
             try {
-                val assistantResponse = withContext(Dispatchers.IO) {
-                    AiApiService.sendMessage(userMessage)
+                val intentResponse = withContext(Dispatchers.IO) {
+                    AiApiService.detectIntent(userMessage)
+                }
+
+                val assistantResponse = if (intentResponse.intent == "create_habit") {
+
+                    val entities = intentResponse.entities
+
+                    val frequency = entities.frequency
+
+                    if (entities.title.isNullOrBlank()) {
+                        "What habit would you like me to create?"
+                    } else if (frequency == null) {
+                        "What schedule would you prefer for this habit? Every day, selected weekdays, or a weekly target?"
+                    } else {
+
+                        val dayNumberMap = mapOf(
+                            "MONDAY" to 1,
+                            "TUESDAY" to 2,
+                            "WEDNESDAY" to 3,
+                            "THURSDAY" to 4,
+                            "FRIDAY" to 5,
+                            "SATURDAY" to 6,
+                            "SUNDAY" to 7
+                        )
+
+                        val selectedDays = entities.selectedDays.mapNotNull {
+                            dayNumberMap[it.trim().uppercase()]
+                        }.distinct().sorted()
+
+                        when {
+                            frequency == "SELECTED_DAYS" && selectedDays.isEmpty() -> {
+                                "Which weekdays should I schedule this habit for?"
+                            }
+
+                            frequency == "WEEKLY_TARGET" &&
+                                    entities.targetPerWeek == null -> {
+                                "How many days per week should you complete this habit?"
+                            }
+
+                            entities.targetValue != null &&
+                                    (entities.unit.isNullOrBlank() || entities.targetValue <= 0) -> {
+                                "Please specify a valid measurable target and its unit."
+                            }
+
+                            frequency !in listOf(
+                                "DAILY",
+                                "SELECTED_DAYS",
+                                "WEEKLY_TARGET"
+                            ) -> {
+                                "I couldn't understand the habit schedule. Please specify it again."
+                            }
+
+                            else -> {
+                                val startTimestamp = LocalDate.now()
+                                    .atStartOfDay(ZoneId.systemDefault())
+                                    .toInstant()
+                                    .toEpochMilli()
+
+                                val habit = HabitEntity(
+                                    name = entities.title.trim(),
+                                    description = "",
+                                    category = entities.category ?: "Personal",
+                                    frequency = frequency,
+                                    targetPerWeek = entities.targetPerWeek ?: 7,
+                                    selectedDays = selectedDays.joinToString(","),
+                                    targetValue = entities.targetValue,
+                                    unit = if (entities.targetValue != null) {
+                                        entities.unit ?: ""
+                                    } else {
+                                        ""
+                                    },
+                                    startDate = startTimestamp,
+                                    reminderEnabled = entities.reminderEnabled,
+                                    reminderTime = entities.reminderTime ?: ""
+                                )
+
+                                val saved = habitViewModel.addHabitFromAssistant(habit)
+
+                                if (saved) {
+                                    "Habit created successfully: ${habit.name}"
+                                } else {
+                                    "I couldn't save this habit. Please check the habit details and try again."
+                                }
+                            }
+                        }
+                    }
+
+                } else {
+                    withContext(Dispatchers.IO) {
+                        AiApiService.sendMessage(userMessage)
+                    }
                 }
 
                 messages.add(
