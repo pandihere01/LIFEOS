@@ -22,7 +22,8 @@ fun DashboardScreen(
     onCalendarClick: () -> Unit = {},
     onRemindersClick: () -> Unit = {},
     onHabitsClick: () -> Unit = {},
-    onGoalsClick: () -> Unit = {}
+    onGoalsClick: () -> Unit = {},
+    onAssistantClick: () -> Unit = {}
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -87,9 +88,7 @@ fun DashboardScreen(
                     Spacer(Modifier.height(18.dp))
 
                     Button(
-                        onClick = {
-                            // Voice integration will be added later.
-                        },
+                        onClick = onAssistantClick,
                         modifier = Modifier.size(112.dp),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
@@ -156,7 +155,8 @@ fun DashboardScreen(
 
                 QuickAction(
                     "🤖\nAI Chat",
-                    Modifier.weight(1f)
+                    Modifier.weight(1f),
+                    onClick = onAssistantClick
                 )
             }
 

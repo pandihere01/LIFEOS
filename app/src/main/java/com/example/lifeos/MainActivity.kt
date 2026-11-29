@@ -53,6 +53,8 @@ import com.example.lifeos.ui.theme.LIFEOSTheme
 
 import com.example.lifeos.ui.goals.GoalScreen
 
+import com.example.lifeos.ui.assistant.AssistantScreen
+
 
 class MainActivity : ComponentActivity() {
 
@@ -199,6 +201,9 @@ class MainActivity : ComponentActivity() {
                             } ,
                             onGoalsClick = {
                                 currentScreen = "goals"
+                            } ,
+                            onAssistantClick = {
+                                currentScreen = "assistant"
                             }
                         )
                     }
@@ -246,6 +251,14 @@ class MainActivity : ComponentActivity() {
                             },
                             goalViewModel = goalViewModel,
                             habitViewModel = habitViewModel
+                        )
+                    }
+
+                    "assistant" -> {
+                        AssistantScreen(
+                            onBack = {
+                                currentScreen = "dashboard"
+                            }
                         )
                     }
                 }
